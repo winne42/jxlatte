@@ -24,6 +24,19 @@
     </dependencies>
 
     <build>
+        <testResources>
+            <testResource>
+                <directory>src/test/resources</directory>
+            </testResource>
+            <!-- Sample images, shared with jxlatte-cli: single copy in the root samples/ directory -->
+            <testResource>
+                <directory>${project.basedir}/../samples</directory>
+                <targetPath>samples</targetPath>
+                <includes>
+                    <include>*.jxl</include>
+                </includes>
+            </testResource>
+        </testResources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

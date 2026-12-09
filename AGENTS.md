@@ -43,10 +43,11 @@ Convention: Surefire runs `*Test` (unit); Failsafe runs `*IT` (integration) on `
 
 **Integration (`*IT`)** — read/generate image files or goldens:
 
-- **jxlatte-lib** `JXLDecoderSamplesIT` — decode all classpath `/samples/*.jxl` (dims/channels). Resources: `jxlatte-lib/src/test/resources/samples/` (mirror of root `samples/`).
+- **jxlatte-lib** `JXLDecoderSamplesIT` — decode all classpath `/samples/*.jxl` (dims/channels).
 - **jxlatte-lib** `JXLImageApiIT` — API smoke on decoded samples (`art.jxl`, HDR).
-- **jxlatte-cli** `PNGWriterGoldenIT` — decode subset → PNG (HDR → 16-bit, like `--png-hdr=auto`) → byte-compare `jxlatte-cli/src/test/resources/golden/*.png`. Samples under `jxlatte-cli/src/test/resources/samples/` (subset; excludes `ants*.jxl`).
-- Sample trees and parameterized lists are **manual**, not copied by the build. Adding a sample: update root `samples/`, the relevant `src/test/resources/samples/`, and the `Stream` in the IT class(es); for golden coverage also regen PNGs.
+- **jxlatte-cli** `PNGWriterGoldenIT` — decode subset → PNG (HDR → 16-bit, like `--png-hdr=auto`) → byte-compare `jxlatte-cli/src/test/resources/golden/*.png`.
+- Samples: single copy in root `samples/`. Both modules add it as a test resource directory (`<testResources>` in their `pom.xml`), so the build copies it to `target/test-classes/samples/`; jxlatte-cli excludes `ants*.jxl`. Don't add copies under `src/test/resources/`.
+- Parameterized lists are **manual**. Adding a sample: put it in root `samples/`, add it to the `Stream` in the IT class(es), and for third-party files add attribution to `samples/README.md`; for golden coverage also regen PNGs.
 - Regen goldens after intentional `PNGWriter` / encode-knob changes:
 
 ```sh

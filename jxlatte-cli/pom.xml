@@ -39,6 +39,23 @@
                 </includes>
             </resource>
         </resources>
+        <testResources>
+            <testResource>
+                <directory>src/test/resources</directory>
+            </testResource>
+            <!-- Sample images, shared with jxlatte-lib: single copy in the root samples/ directory -->
+            <testResource>
+                <directory>${project.basedir}/../samples</directory>
+                <targetPath>samples</targetPath>
+                <includes>
+                    <include>*.jxl</include>
+                </includes>
+                <excludes>
+                    <!-- not used by the CLI tests, large -->
+                    <exclude>ants*.jxl</exclude>
+                </excludes>
+            </testResource>
+        </testResources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
