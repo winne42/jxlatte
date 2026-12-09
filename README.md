@@ -83,6 +83,8 @@ Supported features:
     - HDR
   - PFM
   - NPY (NumPy float64, multi-frame; usable with [libjxl/conformance](https://github.com/libjxl/conformance))
+- Container metadata boxes: Exif, XMP and JUMBF (`JXLImage.getExif()`, `getXMP()`, `getJUMBF()`, `getMetadataBoxes()`)
+  - Brotli-compressed `brob` boxes are decompressed only with a `BrotliDecoder` set in `JXLOptions.brotliDecoder`; JXLactose has no Brotli decoder of its own, so by default they are kept compressed
 
 Features not yet supported at this time:
 
@@ -90,7 +92,7 @@ Features not yet supported at this time:
 - Region-of-interest decoding (TOC is present; groups are not decoded selectively)
 - Animation (animation header is parsed; frames with non-zero duration are not emitted)
 - Streaming / event-driven decode API (`decode()` is monolithic)
-- Container metadata boxes: Exif, XMP, JUMBF, and Brotli-compressed `brob`
+- Built-in Brotli decoder for compressed (`brob`) metadata boxes
 
 ## Contributing
 

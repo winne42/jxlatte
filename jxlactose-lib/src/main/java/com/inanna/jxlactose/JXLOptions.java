@@ -22,6 +22,11 @@ public class JXLOptions
     public boolean parseOnly = false;
     /** When true, spot-color extras are left as separate channels (not rendered into color). */
     public boolean norenderSpotColors = false;
+    /**
+     * Decompresses Brotli compressed ({@code brob}) metadata boxes. If {@code null} (the default), these boxes are
+     * kept compressed, see {@link MetadataBox#isCompressed()}.
+     */
+    public BrotliDecoder brotliDecoder = null;
 
     /** Optional label used in decoder info logs (e.g. input path or {@code <stdin>}). */
     public String input = null;
@@ -37,6 +42,7 @@ public class JXLOptions
         this.renderVarblocks = options.renderVarblocks;
         this.parseOnly = options.parseOnly;
         this.norenderSpotColors = options.norenderSpotColors;
+        this.brotliDecoder = options.brotliDecoder;
         this.input = options.input;
     }
 }

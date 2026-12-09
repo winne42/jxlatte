@@ -36,6 +36,7 @@ Jitpack: `mvn clean install -DskipTests` (openjdk21 so Multi-Release `module-inf
 ## Layout / entrypoints
 
 - `jxlactose-lib/.../com/inanna/jxlactose/` — `JXLDecoder` → `JXLImage`; packages `bundle`, `color`, `entropy`, `frame`, bitstream `io`, `util`
+- Container: `io.Demuxer` extracts the codestream and collects metadata boxes (Exif, XMP, JUMBF; also inside `brob`) as `MetadataBox`; `JXLDecoder` reads the boxes after the codestream. No built-in Brotli decoder: `brob` boxes stay compressed unless `JXLOptions.brotliDecoder` (`BrotliDecoder`) is set
 - `jxlactose-imageio/.../com/inanna/jxlactose/awt/` — `JXLImageReader` / `JXLImageReaderSpi`, `DecodeToBufferedImage`
 - Options split: `JXLOptions` (lib, decoder: `LogLevel` verbosity / parseOnly / renderVarblocks / norenderSpotColors) vs `CliOptions` (cli, paths + PNG/PFM/NPY + conformance side outputs)
 - Logging: `Loggers` interface; defaults via `Loggers.preferSlf4j` (SLF4J if present, else stderr / ImageIO `noop`); inject via `JXLDecoder` / `JXLCodestreamDecoder` `readHeader`/`decode` overloads
@@ -61,6 +62,7 @@ Convention: Surefire runs `*Test` (unit); Failsafe runs `*IT` (integration) on `
 
 - **jxlactose-lib** `JXLDecoderSamplesIT` — decode all classpath `/samples/*.jxl` (dims/channels).
 - **jxlactose-lib** `JXLImageApiIT` — API smoke on decoded samples (`art.jxl`, HDR).
+- **jxlactose-lib** `JXLMetadataIT` — container metadata boxes of the samples (Exif/XMP before and after the codestream, `brob` in `ants.jxl`, Brotli decoder hook).
 - **jxlactose-cli** `PNGWriterGoldenIT` — decode subset → PNG (HDR → 16-bit, like `--png-hdr=auto`) → byte-compare `jxlactose-cli/src/test/resources/golden/*.png`.
 - Samples: single copy in root `samples/`. Both modules add it as a test resource directory (`<testResources>` in their `pom.xml`), so the build copies it to `target/test-classes/samples/`; jxlactose-cli excludes `ants*.jxl`. Don't add copies under `src/test/resources/`.
 - Parameterized lists are **manual**. Adding a sample: put it in root `samples/`, add it to the `Stream` in the IT class(es), and for third-party files add attribution to `samples/README.md`; for golden coverage also regen PNGs.

@@ -637,6 +637,12 @@ public class JXLactose
 
         decodeAndWrite(options, decoder);
 
+        if (options.decoder.verbosity.threshold() >= LogLevel.INFO.threshold()) {
+            for (MetadataBox box : decoder.getMetadataBoxes()) {
+                System.err.format("Metadata box: %s%n", box);
+            }
+        }
+
         try {
             decoder.close();
         } catch (IOException ioe) {
