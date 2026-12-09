@@ -30,6 +30,11 @@ public class JXLOptions
     public int threads = 0;
     public boolean parseOnly = false;
     public boolean forceSrgbIcc = false;
+    /**
+     * Decompresses Brotli compressed ({@code brob}) metadata boxes. If {@code null} (the default), these boxes are
+     * kept compressed, see {@link MetadataBox#isCompressed()}.
+     */
+    public BrotliDecoder brotliDecoder = null;
 
     public String input = null;
     public String output = null;
@@ -52,6 +57,7 @@ public class JXLOptions
         this.threads = options.threads;
         this.parseOnly = options.parseOnly;
         this.forceSrgbIcc = options.forceSrgbIcc;
+        this.brotliDecoder = options.brotliDecoder;
 
         this.input = options.input;
         this.output = options.output;

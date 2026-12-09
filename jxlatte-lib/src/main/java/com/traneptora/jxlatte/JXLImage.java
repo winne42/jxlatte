@@ -2,7 +2,9 @@ package com.traneptora.jxlatte;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.List;
 import java.util.stream.Stream;
 
 import com.traneptora.jxlatte.bundle.ImageHeader;
@@ -38,6 +40,8 @@ public class JXLImage
 
     private ImageBuffer[] buffer;
     private int[] bitDepths;
+
+    private List<MetadataBox> metadataBoxes = Collections.emptyList();
 
     protected JXLImage(ImageBuffer[] buffer, ImageHeader header)
         throws IOException
@@ -94,6 +98,7 @@ public class JXLImage
 
         this.buffer = Stream.of(image.buffer).map(b -> new ImageBuffer(b, copyBuffer)).toArray(ImageBuffer[]::new);
         this.bitDepths = Arrays.copyOf(image.bitDepths, image.bitDepths.length);
+        this.metadataBoxes = image.metadataBoxes;
     }
 
     public JXLImage(JXLImage image)
@@ -387,6 +392,64 @@ public class JXLImage
     public int getColorChannelCount()
     {
         return this.colorEncoding == ColorFlags.CE_GRAY ? 1 : 3;
+    }
+
+    void setMetadataBoxes(List<MetadataBox> metadataBoxes)
+    {
+        this.metadataBoxes = metadataBoxes;
+    }
+
+    /**
+     * Returns the metadata boxes (Exif, XMP, JUMBF) of the container, in file order. Empty for a bare codestream.
+     */
+    public List<MetadataBox> getMetadataBoxes()
+    {
+        return metadataBoxes;
+    }
+
+    /**
+     * Returns the Exif metadata of the first Exif box: the TIFF structure, starting with the TIFF header
+     * ({@code "II*\0"} or {@code "MM\0*"}), without the 4 byte offset in front of it in the Exif box. Returns
+     * {@code null} if there is no Exif box, if it is Brotli compressed and could not be decompressed, or if it is
+     * invalid. See {@link #getMetadataBoxes()} for all Exif boxes and their raw contents.
+     * <p>
+     * NOTE: The Exif orientation is not applied. The orientation in the codestream is the one that counts, and it is
+     * already applied to the decoded image.
+     * </p>
+     */
+    public byte[] getExif()
+    {
+        MetadataBox box = getFirstMetadataBox(MetadataBox.TYPE_EXIF);
+        return box != null ? box.getExifTIFF() : null;
+    }
+
+    /**
+     * Returns the XMP metadata (XML, UTF-8) of the first XMP box, or {@code null} if there is none, or if it is Brotli
+     * compressed and could not be decompressed.
+     */
+    public byte[] getXMP()
+    {
+        MetadataBox box = getFirstMetadataBox(MetadataBox.TYPE_XMP);
+        return box != null && !box.isCompressed() ? box.getData() : null;
+    }
+
+    /**
+     * Returns the contents of the first JUMBF box (the boxes in the JUMBF superbox, without its box header), or
+     * {@code null} if there is none, or if it is Brotli compressed and could not be decompressed.
+     */
+    public byte[] getJUMBF()
+    {
+        MetadataBox box = getFirstMetadataBox(MetadataBox.TYPE_JUMBF);
+        return box != null && !box.isCompressed() ? box.getData() : null;
+    }
+
+    private MetadataBox getFirstMetadataBox(String type)
+    {
+        for (MetadataBox box : metadataBoxes) {
+            if (box.getType().equals(type))
+                return box;
+        }
+        return null;
     }
 
     public boolean isAlphaPremultiplied()

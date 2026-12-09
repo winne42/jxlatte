@@ -388,6 +388,11 @@ public class JXLatte
             // pass
         }
 
+        if (options.verbosity >= Loggers.LOG_INFO) {
+            for (MetadataBox box : decoder.getMetadataBoxes())
+                System.err.format("Metadata box: %s%n", box);
+        }
+
         try {
             decoder.close();
         } catch (IOException ioe) {

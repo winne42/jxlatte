@@ -31,6 +31,7 @@ Jitpack: `mvn clean install -DskipTests` (openjdk21 so Multi-Release `module-inf
 ## Layout / entrypoints
 
 - `jxlatte-lib/.../com/traneptora/jxlatte/` — `JXLDecoder` → `JXLImage`; packages `bundle`, `color`, `entropy`, `frame`, bitstream `io`, `util`
+- Container: `io.Demuxer` extracts the codestream and collects metadata boxes (Exif, XMP, JUMBF; also inside `brob`) as `MetadataBox`; `JXLDecoder` reads the boxes after the codestream. No built-in Brotli decoder: `brob` boxes stay compressed unless `JXLOptions.brotliDecoder` (`BrotliDecoder`) is set
 - `jxlatte-cli/` — `JXLatte` (main), `io.PNGWriter`, `io.PFMWriter`
 - ICC (CLI classpath root): `jxlatte-cli/src/main/resources/{bt2020-d65-pq,bt709-d65-srgb}.icc.zz` via `PNGWriter.class.getResourceAsStream("/….icc.zz")`
 - CLI uber-jar via `maven-shade-plugin` (embeds Multi-Release `jxlatte-lib`)
@@ -45,6 +46,7 @@ Convention: Surefire runs `*Test` (unit); Failsafe runs `*IT` (integration) on `
 
 - **jxlatte-lib** `JXLDecoderSamplesIT` — decode all classpath `/samples/*.jxl` (dims/channels).
 - **jxlatte-lib** `JXLImageApiIT` — API smoke on decoded samples (`art.jxl`, HDR).
+- **jxlatte-lib** `JXLMetadataIT` — container metadata boxes of the samples (Exif/XMP before and after the codestream, `brob` in `ants.jxl`, Brotli decoder hook).
 - **jxlatte-cli** `PNGWriterGoldenIT` — decode subset → PNG (HDR → 16-bit, like `--png-hdr=auto`) → byte-compare `jxlatte-cli/src/test/resources/golden/*.png`.
 - Samples: single copy in root `samples/`. Both modules add it as a test resource directory (`<testResources>` in their `pom.xml`), so the build copies it to `target/test-classes/samples/`; jxlatte-cli excludes `ants*.jxl`. Don't add copies under `src/test/resources/`.
 - Parameterized lists are **manual**. Adding a sample: put it in root `samples/`, add it to the `Stream` in the IT class(es), and for third-party files add attribution to `samples/README.md`; for golden coverage also regen PNGs.

@@ -30,6 +30,16 @@ public class PushbackInputStream
         fifo.add(array);
     }
 
+    /**
+     * Discards all pushed back bytes that were not read yet.
+     */
+    public void discardPushedBack()
+    {
+        buffer = null;
+        bufferPos = 0;
+        fifo.clear();
+    }
+
     /* returns true upon EOF */
     private boolean refillBuffer()
         throws IOException
