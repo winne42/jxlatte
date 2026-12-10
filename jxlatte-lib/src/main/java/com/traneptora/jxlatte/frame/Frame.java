@@ -246,6 +246,12 @@ public class Frame
         float[][] buffer = ib.getFloatBuffer();
         int l = MathHelper.ceilLog1p(k - 1) - 1;
         float[][][][] upWeights = globalMetadata.getUpWeights()[l];
+        /*
+         * VarDCT buffers are padded to a multiple of 8: mirror at the edge of the channel's area of the frame, which
+         * is upsampling / k times the frame size (extra channels may have a smaller upsampling factor)
+         */
+        int height = Math.min(MathHelper.ceilDiv(header.bounds.size.height * header.upsampling, k), buffer.length);
+        int width = Math.min(MathHelper.ceilDiv(header.bounds.size.width * header.upsampling, k), buffer[0].length);
         float[][] newBuffer = new float[buffer.length * k][];
         for (int y = 0; y < buffer.length; y++) {
             for (int ky = 0; ky < k; ky++) {
@@ -255,11 +261,11 @@ public class Frame
                         float[][] weights = upWeights[ky][kx];
                         float total = 0f;
                         float min = Float.MAX_VALUE;
-                        float max = Float.MIN_VALUE;
+                        float max = -Float.MAX_VALUE;
                         for (int iy = 0; iy < 5; iy++) {
                             for (int ix = 0; ix < 5; ix++) {
-                                int newY = MathHelper.mirrorCoordinate(y + iy - 2, buffer.length);
-                                int newX = MathHelper.mirrorCoordinate(x + ix - 2, buffer[newY].length);
+                                int newY = MathHelper.mirrorCoordinate(y + iy - 2, height);
+                                int newX = MathHelper.mirrorCoordinate(x + ix - 2, width);
                                 float sample = buffer[newY][newX];
                                 if (sample < min)
                                     min = sample;
