@@ -73,19 +73,19 @@ public interface TransferFunction
         @Override
         public double fromLinear(double f)
         {
-            if (f < 0.018053968510807807336D)
+            if (f < 0.018D)
                 return 4.5D * f;
             else
-                return 1.0992968268094429403D * Math.pow(f, 0.45D) - 0.0992968268094429403D;
+                return 1.099D * Math.pow(f, 0.45D) - 0.099D;
         }
 
         @Override
         public double toLinear(double f)
         {
-            if (f < 0.081242858298635133011D)
+            if (f < 0.081D)
                 return f * 0.22222222222222222222D;
             else
-                return Math.pow((f + 0.0992968268094429403D) * 0.90967241568627260377D, 2.2222222222222222222D);
+                return Math.pow((f + 0.099D) / 1.099D, 1D / 0.45D);
         }
     };
 

@@ -101,4 +101,44 @@ class TransferFunctionTest
         assertEquals(-PQ.fromLinearF(0.01f), from);
         assertEquals(-PQ.toLinearF(0.5f), PQ.toLinearF(-0.5f));
     }
+
+    /*
+     * Reference values computed with the BT.709 formulas and the constants libjxl uses in TF_709
+     * (lib/jxl/cms/transfer_functions-inl.h): 1.099, 0.099, threshold 0.018 (encoded: 0.081). These are the
+     * constants of ITU-R BT.709; the exact constants of BT.2020 (1.0992968..., 0.0992968...) give up to about
+     * 2e-4 different results.
+     */
+    private static final double[][] BT709_LINEAR_TO_ENCODED = {
+        {0.001, 4.500000000000e-03},
+        {0.01, 4.500000000000e-02},
+        {0.02, 8.999973292454e-02},
+        {0.1, 2.909399147677e-01},
+        {0.18, 4.090077288642e-01},
+        {0.5, 7.055150899221e-01},
+        {1.0, 1.0},
+    };
+
+    private static final double[][] BT709_ENCODED_TO_LINEAR = {
+        {0.01, 2.222222222222e-03},
+        {0.05, 1.111111111111e-02},
+        {0.1, 2.242795841579e-02},
+        {0.25, 7.815387594543e-02},
+        {0.5, 2.595894005063e-01},
+        {0.75, 5.635222992429e-01},
+        {1.0, 1.0},
+    };
+
+    @Test
+    void bt709FromLinearMatchesLibjxl()
+    {
+        for (double[] p : BT709_LINEAR_TO_ENCODED)
+            assertRelative(p[1], TransferFunction.TF_BT709.fromLinear(p[0]), "fromLinear(" + p[0] + ")");
+    }
+
+    @Test
+    void bt709ToLinearMatchesLibjxl()
+    {
+        for (double[] p : BT709_ENCODED_TO_LINEAR)
+            assertRelative(p[1], TransferFunction.TF_BT709.toLinear(p[0]), "toLinear(" + p[0] + ")");
+    }
 }
