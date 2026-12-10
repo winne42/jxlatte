@@ -37,6 +37,7 @@ class JXLDecoderSamplesIT
             Arguments.of("patches-lossless-empty-box.jxl", 1600, 1096, 3),
             Arguments.of("patches-lossless-trailing-unbounded-box.jxl", 1600, 1096, 3),
             Arguments.of("quilt.jxl", 1024, 1024, 3),
+            Arguments.of("vardct-lf-groups-2080x32.jxl", 2080, 32, 3),
             Arguments.of("sollevante-hdr.jxl", 3840, 2160, 3),
             Arguments.of("wb-rainbow.jxl", 2048, 1152, 3),
             Arguments.of("white.jxl", 320, 240, 3));

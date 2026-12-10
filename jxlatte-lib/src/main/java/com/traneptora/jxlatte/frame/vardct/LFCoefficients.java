@@ -6,6 +6,7 @@ import java.util.Arrays;
 import com.traneptora.jxlatte.frame.Frame;
 import com.traneptora.jxlatte.frame.FrameFlags;
 import com.traneptora.jxlatte.frame.FrameHeader;
+import com.traneptora.jxlatte.frame.group.LFGroup;
 import com.traneptora.jxlatte.frame.modular.ModularChannel;
 import com.traneptora.jxlatte.frame.modular.ModularStream;
 import com.traneptora.jxlatte.io.Bitreader;
@@ -26,8 +27,7 @@ public class LFCoefficients
         this.frame = frame;
         this.lfIndex = new int[parentSize.height][parentSize.width];
         FrameHeader header = frame.getFrameHeader();
-        boolean adaptiveSmoothing = (header.flags &
-            (FrameFlags.SKIP_ADAPTIVE_LF_SMOOTHING | FrameFlags.USE_LF_FRAME)) == 0;
+        boolean adaptiveSmoothing = isAdaptiveSmoothing(header);
         ModularChannel[] info = new ModularChannel[3];
         float[][][] dequantLFCoeff = new float[3][][];
         if (adaptiveSmoothing && header.isSubsampled)
@@ -94,10 +94,8 @@ public class LFCoefficients
             }
         }
 
-        if (adaptiveSmoothing)
-            this.dequantLFCoeff = adaptiveSmooth(dequantLFCoeff, scaledDequant);
-        else
-            this.dequantLFCoeff = dequantLFCoeff;
+        /* adaptive smoothing works on the whole frame, see adaptiveSmooth(Frame, LFGroup[]) */
+        this.dequantLFCoeff = dequantLFCoeff;
 
         populateLFIndex(parentSize, lfQuant);
     }
@@ -108,6 +106,46 @@ public class LFCoefficients
         for (int y = 0; y < parentSize.height; y++) {
             for (int x = 0; x < parentSize.width; x++)
                 lfIndex[y][x] = getLFIndex(lfQuant, hfctx, y, x);
+        }
+    }
+
+    private static boolean isAdaptiveSmoothing(FrameHeader header)
+    {
+        return (header.flags & (FrameFlags.SKIP_ADAPTIVE_LF_SMOOTHING | FrameFlags.USE_LF_FRAME)) == 0;
+    }
+
+    /**
+     * Applies adaptive LF smoothing to the LF coefficients of all LF groups of a VarDCT frame. This must run after
+     * all LF groups are decoded and before any HF group is. The smoothing works on the LF image of the whole frame,
+     * so it reads across LF group borders; only the edges of the frame are left unsmoothed (libjxl does the same in
+     * {@code FrameDecoder::FinalizeDC}).
+     */
+    public static void adaptiveSmooth(Frame frame, LFGroup[] lfGroups)
+    {
+        FrameHeader header = frame.getFrameHeader();
+        if (!isAdaptiveSmoothing(header))
+            return;
+        int lfGroupDim = header.lfGroupDim >> 3;
+        Dimension paddedSize = frame.getPaddedFrameSize();
+        float[][][] coeff = new float[3][paddedSize.height >> 3][paddedSize.width >> 3];
+        for (LFGroup lfg : lfGroups) {
+            Point pos = frame.getLFGroupLocation(lfg.lfGroupID);
+            float[][][] groupCoeff = lfg.lfCoeff.dequantLFCoeff;
+            for (int c = 0; c < 3; c++) {
+                for (int y = 0; y < groupCoeff[c].length; y++)
+                    System.arraycopy(groupCoeff[c][y], 0, coeff[c][pos.y * lfGroupDim + y], pos.x * lfGroupDim,
+                        groupCoeff[c][y].length);
+            }
+        }
+        float[][][] smoothed = adaptiveSmooth(coeff, frame.getLFGlobal().scaledDequant);
+        for (LFGroup lfg : lfGroups) {
+            Point pos = frame.getLFGroupLocation(lfg.lfGroupID);
+            float[][][] groupCoeff = lfg.lfCoeff.dequantLFCoeff;
+            for (int c = 0; c < 3; c++) {
+                for (int y = 0; y < groupCoeff[c].length; y++)
+                    System.arraycopy(smoothed[c][pos.y * lfGroupDim + y], pos.x * lfGroupDim, groupCoeff[c][y], 0,
+                        groupCoeff[c][y].length);
+            }
         }
     }
 
