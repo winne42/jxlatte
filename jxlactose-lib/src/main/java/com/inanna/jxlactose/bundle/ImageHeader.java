@@ -553,7 +553,7 @@ public class ImageHeader
         this.level = level;
     }
 
-    private int getICCPrediction(byte[] buffer, int i)
+    private static int getICCPrediction(byte[] buffer, int i)
     {
         if (i <= 3) {
             return buffer.length >>> (8 * (3 - i));
@@ -633,43 +633,70 @@ public class ImageHeader
         return result;
     }
 
-    @SuppressWarnings("resource")
+    /**
+     * Reads the length of a command's data. All of it comes from the data section, so a length larger than the data
+     * section is invalid, and a buffer of that length must not be allocated.
+     */
+    private static int readICCDataLength(Bitreader commandReader, int dataSize)
+        throws IOException
+    {
+        int num = commandReader.readICCVarint();
+        if (num > dataSize) {
+            throw new InvalidBitstreamException(String.format(
+                "ICC command length %d larger than the %d data bytes", num, dataSize));
+        }
+        return num;
+    }
+
     public synchronized byte[] getDecodedICC()
         throws IOException
     {
-        if (this.decodedICC != null) {
-            return this.decodedICC;
+        if (this.decodedICC == null && this.encodedICC != null) {
+            this.decodedICC = decodeICC(this.encodedICC);
         }
-        if (this.encodedICC == null) {
-            return null;
-        }
-        Bitreader commandReader = new Bitreader(new ByteArrayInputStream(this.encodedICC));
+        return this.decodedICC;
+    }
+
+    @SuppressWarnings("resource")
+    static byte[] decodeICC(byte[] encodedICC)
+        throws IOException
+    {
+        Bitreader commandReader = new Bitreader(new ByteArrayInputStream(encodedICC));
         int outputSize = commandReader.readICCVarint();
         int commandSize = commandReader.readICCVarint();
         // readICCVarint is always a multiple of bytes
         int commandStart = (int)(commandReader.getBitsCount() >> 3);
+        if (commandSize > encodedICC.length - commandStart) {
+            throw new InvalidBitstreamException("ICC command stream out of bounds");
+        }
         int dataStart = commandStart + commandSize;
-        Bitreader dataReader = new Bitreader(new ByteArrayInputStream(
-            this.encodedICC, dataStart, this.encodedICC.length - dataStart));
+        int dataSize = encodedICC.length - dataStart;
+        // Don't allocate the buffer from the (untrusted) output size alone: a command byte produces
+        // at most 36 bytes (a tag command for three tags), a data byte at most one
+        if (outputSize > 36L * commandSize + dataSize) {
+            throw new InvalidBitstreamException(String.format(
+                "ICC output size %d too large for %d command and %d data bytes", outputSize, commandSize, dataSize));
+        }
+        Bitreader dataReader = new Bitreader(new ByteArrayInputStream(encodedICC, dataStart, dataSize));
         int headerSize = Math.min(128, outputSize);
-        this.decodedICC = new byte[outputSize];
+        byte[] decodedICC = new byte[outputSize];
         int resultPos = 0;
 
         // header section
         for (int i = 0; i < headerSize; i++) {
             int e = dataReader.readBits(8);
-            int p = this.getICCPrediction(this.decodedICC, i);
-            this.decodedICC[resultPos++] = (byte)((p + e) & 0xFF);
+            int p = getICCPrediction(decodedICC, i);
+            decodedICC[resultPos++] = (byte)((p + e) & 0xFF);
         }
         if (resultPos == outputSize) {
-            return this.decodedICC;
+            return decodedICC;
         }
 
         // taglist section
         int tagCount = commandReader.readICCVarint() - 1;
         if (tagCount >= 0) {
             for (int i = 24; i >= 0; i -= 8) {
-                this.decodedICC[resultPos++] = (byte)((tagCount >>> i) & 0xFF);
+                decodedICC[resultPos++] = (byte)((tagCount >>> i) & 0xFF);
             }
             int prevTagStart = 128 + tagCount * 12;
             int prevTagSize = 0;
@@ -710,13 +737,13 @@ public class ImageHeader
                 for (String wTag : tags) {
                     tcr = wTag.getBytes(StandardCharsets.US_ASCII);
                     for (int i = 0; i < 4; i++) {
-                        this.decodedICC[resultPos++] = (byte)(tcr[i] & 0xFF);
+                        decodedICC[resultPos++] = (byte)(tcr[i] & 0xFF);
                     }
                     for (int i = 24; i >= 0; i -= 8) {
-                        this.decodedICC[resultPos++] = (byte)((tagStart >>> i) & 0xFF);
+                        decodedICC[resultPos++] = (byte)((tagStart >>> i) & 0xFF);
                     }
                     for (int i = 24; i >= 0; i -= 8) {
-                        this.decodedICC[resultPos++] = (byte)((tagSize >>> i) & 0xFF);
+                        decodedICC[resultPos++] = (byte)((tagSize >>> i) & 0xFF);
                     }
                     if (tagCode == 3) {
                         tagStart += tagSize;
@@ -731,17 +758,17 @@ public class ImageHeader
             if (command == 1) {
                 int num = commandReader.readICCVarint();
                 for (int i = 0; i < num; i++) {
-                    this.decodedICC[resultPos++] = (byte)dataReader.readBits(8);
+                    decodedICC[resultPos++] = (byte)dataReader.readBits(8);
                 }
             } else if (command == 2 || command == 3) {
-                int num = commandReader.readICCVarint();
+                int num = readICCDataLength(commandReader, dataSize);
                 byte[] b = new byte[num];
                 for (int p = 0; p < num; p++) {
                     b[p] = (byte)dataReader.readBits(8);
                 }
                 int width = command == 2 ? 2 : 4;
                 b = shuffle(b, width);
-                System.arraycopy(b, 0, this.decodedICC, resultPos, b.length);
+                System.arraycopy(b, 0, decodedICC, resultPos, b.length);
                 resultPos += b.length;
             } else if (command == 4) {
                 int flags = commandReader.readBits(8);
@@ -760,7 +787,7 @@ public class ImageHeader
                 if (stride < width) {
                     throw new InvalidBitstreamException("Stride too small");
                 }
-                int num = commandReader.readICCVarint();
+                int num = readICCDataLength(commandReader, dataSize);
                 byte[] b = new byte[num];
                 for (int p = 0; p < num; p++) {
                     b[p] = (byte)dataReader.readBits(8);
@@ -774,29 +801,29 @@ public class ImageHeader
                     for (int j = 0; j < n; j++) {
                         for (int k = 0; k < width; k++) {
                             prev[j] <<= 8;
-                            prev[j] |= this.decodedICC[resultPos - stride * (j + 1) + k] & 0xFF;
+                            prev[j] |= decodedICC[resultPos - stride * (j + 1) + k] & 0xFF;
                         }
                     }
                     int p = order == 0 ? prev[0] : order == 1 ? 2 * prev[0] - prev[1]
                         : 3 * prev[0] - 3 * prev[1] + prev[2];
                     for (int j = 0; j < width && i + j < num; j++) {
-                        this.decodedICC[resultPos++] = (byte)((b[i + j] + (p >>> (8 * (width - 1 - j)))) & 0xFF);
+                        decodedICC[resultPos++] = (byte)((b[i + j] + (p >>> (8 * (width - 1 - j)))) & 0xFF);
                     }
                 }
             } else if (command == 10) {
-                this.decodedICC[resultPos++] = (byte)'X';
-                this.decodedICC[resultPos++] = (byte)'Y';
-                this.decodedICC[resultPos++] = (byte)'Z';
-                this.decodedICC[resultPos++] = (byte)' ';
+                decodedICC[resultPos++] = (byte)'X';
+                decodedICC[resultPos++] = (byte)'Y';
+                decodedICC[resultPos++] = (byte)'Z';
+                decodedICC[resultPos++] = (byte)' ';
                 resultPos += 4;
                 for (int i = 0; i < 12; i++) {
-                    this.decodedICC[resultPos++] = (byte)dataReader.readBits(8);
+                    decodedICC[resultPos++] = (byte)dataReader.readBits(8);
                 }
             } else if (command >= 16 && command < 24) {
                 String[] s = {"XYZ ", "desc", "text", "mluc", "para", "curv", "sf32", "gbd "};
                 char[] trc = s[command - 16].toCharArray();
                 for (int i = 0; i < 4; i++) {
-                    this.decodedICC[resultPos++] = (byte)trc[i];
+                    decodedICC[resultPos++] = (byte)trc[i];
                 }
                 resultPos += 4;
             } else {
@@ -804,6 +831,6 @@ public class ImageHeader
             }
         }
 
-        return this.decodedICC;
+        return decodedICC;
     }
 }
