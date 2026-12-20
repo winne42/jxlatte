@@ -32,7 +32,13 @@ class EmbeddedICCProfileIT
             Arguments.of("bench.jxl", 2712, "6603ae12a4ac1ac742cacd887e9b35552a12c354ff25a00cae069ad4b932e6cc"),
             // testcases/patches_lossless
             Arguments.of("patches-lossless.jxl", 2924,
-                "3a10bcd8e4c39d12053ebf66d18075c7ded4fd6cf78d26d9c47bdc0cde215115"));
+                "3a10bcd8e4c39d12053ebf66d18075c7ded4fd6cf78d26d9c47bdc0cde215115"),
+            // testcases/grayscale_jpeg: a grayscale profile
+            Arguments.of("grayscale-jpeg.jxl", 912,
+                "78001f4bf342ecf417b8dac5e3c7cf8da3ee25701951bc2a7e0868bc6dc81cac"),
+            // testcases/cmyk_layers: a large CMYK profile
+            Arguments.of("cmyk-layers.jxl", 557168,
+                "4855b8fabb96bdc6495d45d089bb8c8efb1ae18389e0dc9e75a5f701a9c0b662"));
     }
 
     private static String sha256(byte[] data)

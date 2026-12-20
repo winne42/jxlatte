@@ -20,6 +20,8 @@ The following sample files come from the JPEG XL conformance test suite (https:/
 | `animation-icos4d.jxl` | `testcases/animation_icos4d/input.jxl` (unmodified) |
 | `bench.jxl` | `testcases/bench_oriented_brg/input.jxl` (unmodified) |
 | `blendmodes_5.jxl` | `testcases/blendmodes_5/input.jxl` (unmodified) |
+| `cmyk-layers.jxl` | `testcases/cmyk_layers/input.jxl` (unmodified) |
+| `grayscale-jpeg.jxl` | `testcases/grayscale_jpeg/input.jxl` (unmodified) |
 | `mul-no-extra-channels.jxl` | `testcases/mul_no_extra_channels/input.jxl` (unmodified) |
 | `patches-lossless.jxl` | `testcases/patches_lossless/input.jxl` (unmodified) |
 | `patches-lossless-empty-box.jxl` | `testcases/patches_lossless/input.jxl`, modified: an empty (header-only) XMP box inserted before the `jxlc` box |
