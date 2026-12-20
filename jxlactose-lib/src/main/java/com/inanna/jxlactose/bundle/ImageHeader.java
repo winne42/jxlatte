@@ -1,6 +1,7 @@
 package com.inanna.jxlactose.bundle;
 
 import java.io.ByteArrayInputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -87,6 +88,12 @@ public class ImageHeader
         0.02727416f, 0.19446600f, 0.00159832f, -0.02232473f, 0.74982506f,
         0.11452620f, -0.03348048f, -0.01605681f, -0.02070339f, -0.00458223f,
     };
+
+    /** libjxl's limits: the encoded and the decoded size of an ICC profile */
+    private static final int MAX_ICC_ENCODED_SIZE = 1 << 28;
+    private static final int MAX_ICC_OUTPUT_SIZE = 1 << 28;
+    /** The number of encoded ICC bytes libjxl checks before decoding the rest */
+    private static final int ICC_PREAMBLE_SIZE = 20;
 
     private static final char[] MNTRGB = "mntrRGB XYZ ".toCharArray();
     private static final char[] ACSP = "acsp".toCharArray();
@@ -325,25 +332,7 @@ public class ImageHeader
         }
 
         if (header.colorEncoding.useIccProfile) {
-            int encodedSize;
-            try {
-                encodedSize = Math.toIntExact(reader.readU64());
-            } catch (ArithmeticException ex) {
-                throw new InvalidBitstreamException(ex);
-            }
-            // Don't allocate the buffer from the (untrusted) size up front, grow it as symbols are decoded
-            byte[] encodedICC = new byte[Math.min(encodedSize, 4096)];
-            EntropyStream iccDistribution = new EntropyStream(loggers, reader, 41);
-            for (int i = 0; i < encodedSize; i++) {
-                if (i == encodedICC.length) {
-                    encodedICC = Arrays.copyOf(encodedICC, (int)Math.min(encodedSize, 2L * encodedICC.length));
-                }
-                encodedICC[i] = (byte)iccDistribution.readSymbol(reader, getICCContext(encodedICC, i));
-            }
-            header.encodedICC = encodedICC;
-            if (!iccDistribution.validateFinalState()) {
-                throw new InvalidBitstreamException("ICC Stream");
-            }
+            header.encodedICC = readEncodedICC(loggers, reader);
         }
         reader.zeroPadToByte();
 
@@ -621,6 +610,69 @@ public class ImageHeader
         }
 
         return 0;
+    }
+
+    /**
+     * Reads the entropy coded ICC stream. Its size is untrusted, so like libjxl: limit it, check the output size at its
+     * start before decoding the rest, and stop decoding if there are far more symbols than bytes read.
+     */
+    static byte[] readEncodedICC(Loggers loggers, Bitreader reader)
+        throws IOException
+    {
+        long startBits = reader.getBitsCount();
+        long size = reader.readU64();
+        if (size < 0 || size > MAX_ICC_ENCODED_SIZE) {
+            throw new InvalidBitstreamException("Too large encoded ICC profile: " + Long.toUnsignedString(size));
+        }
+        int encodedSize = (int)size;
+        // Don't allocate the buffer from the (untrusted) size up front, grow it as symbols are decoded
+        byte[] encodedICC = new byte[Math.min(encodedSize, 4096)];
+        EntropyStream iccDistribution = new EntropyStream(loggers, reader, 41);
+        for (int i = 0; i < encodedSize; i++) {
+            if (i > 0 && (i & 0xFFFF) == 0) {
+                // An entropy code can spend (almost) no bits per symbol, so the size alone doesn't bound the work
+                float usedBytes = (reader.getBitsCount() - startBits) / 8f;
+                if (i > usedBytes * 256) {
+                    throw new InvalidBitstreamException("Corrupted ICC stream: " + i + " symbols from "
+                        + (long)usedBytes + " bytes");
+                }
+            }
+            if (i == encodedICC.length) {
+                encodedICC = Arrays.copyOf(encodedICC, (int)Math.min(encodedSize, 2L * encodedICC.length));
+            }
+            encodedICC[i] = (byte)iccDistribution.readSymbol(reader, getICCContext(encodedICC, i));
+            if (i + 1 == ICC_PREAMBLE_SIZE && encodedSize > ICC_PREAMBLE_SIZE) {
+                checkICCPreamble(encodedICC, encodedSize);
+            }
+        }
+        if (!iccDistribution.validateFinalState()) {
+            throw new InvalidBitstreamException("ICC Stream");
+        }
+        return encodedICC;
+    }
+
+    /**
+     * Checks the output size at the start of the encoded ICC stream, like libjxl's CheckPreamble, so that an invalid
+     * stream fails before the rest of it is decoded.
+     */
+    private static void checkICCPreamble(byte[] encodedICC, int encodedSize)
+        throws IOException
+    {
+        int outputSize;
+        try (Bitreader preamble = new Bitreader(new ByteArrayInputStream(encodedICC, 0, ICC_PREAMBLE_SIZE))) {
+            outputSize = preamble.readICCVarint();
+            preamble.readICCVarint(); // command size, checked in decodeICC
+        } catch (EOFException ex) {
+            throw new InvalidBitstreamException("Malformed ICC profile: " + ex.getMessage());
+        }
+        // Decoding inflates the profile, not the other way round
+        if (outputSize + 65536L < encodedSize) {
+            throw new InvalidBitstreamException(String.format(
+                "Malformed ICC profile: output size %d for %d encoded bytes", outputSize, encodedSize));
+        }
+        if (outputSize > MAX_ICC_OUTPUT_SIZE) {
+            throw new InvalidBitstreamException("Decoded ICC profile too large: " + outputSize);
+        }
     }
 
     private static byte[] shuffle(byte[] buffer, int width)
